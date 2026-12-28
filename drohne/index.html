@@ -2,7 +2,7 @@
 <html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Alpen Drohnenflug</title>
-<meta name="claude:search" content="3D-Drohnenspiel über echten Schweizer Alpen: Eiger, Mönch, Jungfrau, Lauterbrunnental, Wälder, Brienzersee und Interlaken im Abendlicht. Gesteuert wird durch Neigen des iPhones, mit Joystick oder Tastatur. Freier Flug oder Ringstrecke auf Zeit. Auch: Flugsimulator, FPV-Drohne, Gyro-Spiel.">
+<meta name="claude:search" content="3D-Drohnenspiel über echten Schweizer Alpen: Eiger, Mönch, Jungfrau, Lauterbrunnental, Wälder, Brienzersee und Interlaken im Abendlicht. Die Drohne dreht sich genau wie das iPhone, per Wischen ändert man nur die Leistung. Freier Flug oder Ringstrecke auf Zeit. Auch: Flugsimulator, FPV-Drohne, Gyro-Spiel.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&display=swap">
 <style>
 :root{color-scheme:dark;--sign:#ffd400;--ink:#14120c}
@@ -11,7 +11,7 @@ html,body{height:100%}
 body{margin:0;background:#2b3a4c;color:#fff;font:500 16px/1.4 Barlow,system-ui,sans-serif;overflow:hidden;position:relative;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 #hud,#labels{position:absolute;inset:0;pointer-events:none}
-#hud button,#hud #stick{pointer-events:auto}
+#hud button{pointer-events:auto}
 [hidden]{display:none!important}
 button{font:600 17px Barlow,system-ui,sans-serif;color:inherit;border:0;cursor:pointer;touch-action:none}
 button:focus-visible{outline:3px solid #fff;outline-offset:3px}
@@ -20,16 +20,13 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #goal small{display:block;font-weight:600;font-size:14px}
 #top{position:absolute;top:12px;right:12px;display:flex;gap:8px}
 .ic{width:46px;height:46px;border-radius:50%;background:#10182499;display:grid;place-items:center}
-.ic svg,.rb svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.ic svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 #num{position:absolute;left:14px;top:74px;text-shadow:0 1px 4px #000a;font-variant-numeric:tabular-nums;font-weight:600;font-size:16px}
 #arrow{position:absolute;left:50%;top:22%;width:44px;height:44px;margin:-22px;fill:var(--sign);stroke:var(--ink);stroke-width:1.5}
-#btns{position:absolute;right:14px;bottom:22px;display:grid;grid-template-columns:auto auto;gap:12px;align-items:end}
-.rb{width:72px;height:72px;border-radius:50%;background:#10182499;border:2px solid #ffffff80;display:grid;place-items:center}
-.rb.on{background:var(--sign);color:var(--ink)}
-#turbo{width:84px;height:84px;font-size:16px}
-#ud{display:grid;gap:12px}
-#stick{position:absolute;left:18px;bottom:26px;width:140px;height:140px;border-radius:50%;background:#10182466;border:2px solid #ffffff80}
-#knob{position:absolute;left:40px;top:40px;width:56px;height:56px;border-radius:50%;background:#fff}
+#gauge{position:absolute;right:16px;top:50%;height:min(300px,58%);width:14px;transform:translateY(-42%);background:#101824a6;border:2px solid #ffffff99;border-radius:9px}
+#fill{position:absolute;left:0;right:0;bottom:0;height:50%;background:var(--sign);border-radius:6px}
+#gauge::after{content:"";position:absolute;left:-9px;right:-9px;top:50%;height:2px;margin-top:-1px;background:#fff}
+#pct{position:absolute;right:26px;bottom:50%;transform:translateY(50%);font-weight:700;font-size:17px;white-space:nowrap;text-shadow:0 1px 5px #000c;font-variant-numeric:tabular-nums}
 #toast{position:absolute;left:50%;top:34%;transform:translateX(-50%);font-weight:700;font-size:26px;text-align:center;text-shadow:0 2px 10px #000b;opacity:0;transition:opacity .35s;width:88%}
 #toast.on{opacity:1}
 #labels span{position:absolute;left:0;top:0;white-space:nowrap;font-weight:600;font-size:14px;text-shadow:0 1px 4px #000c;padding-bottom:16px;border-left:1.5px solid #fff;padding-left:6px;line-height:1.1;will-change:transform}
@@ -41,7 +38,7 @@ p{margin:0}#msg{min-height:1.4em}
 .row{display:flex;gap:10px}.row button{flex:1;min-height:46px;border-radius:8px;background:#ffffff26}
 #src{font-size:13px;color:#dfe6ee}#src summary{min-height:32px;cursor:pointer}
 #bar{height:8px;background:#ffffff40}#bar i{display:block;height:100%;width:0;background:var(--sign)}
-@media(max-height:480px){.rb{width:60px;height:60px}#turbo{width:72px;height:72px}#btns{bottom:12px}#stick{bottom:12px}#menu{justify-content:flex-start;gap:8px}#menu p{font-size:15px}h1{font-size:34px}}
+@media(max-height:480px){#menu{justify-content:flex-start;gap:8px}#menu p{font-size:15px}h1{font-size:34px}}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
 </style></head><body>
 <canvas id="c" aria-label="3D-Ansicht des Drohnenflugs"></canvas>
@@ -51,14 +48,9 @@ p{margin:0}#msg{min-height:1.4em}
  <div id="num"></div>
  <svg id="arrow" viewBox="0 0 24 24"><path d="M12 2l8 18-8-4-8 4z"/></svg>
  <div id="top">
-  <button class="ic" id="view" aria-label="Kamera wechseln"><svg viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
-  <button class="ic" id="cal" aria-label="Neigung auf null setzen"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></button>
   <button class="ic" id="pause" aria-label="Pause und Menü"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
  </div>
- <div id="stick" hidden><div id="knob"></div></div>
- <div id="btns"><button class="rb" id="turbo">Turbo</button><div id="ud">
-  <button class="rb" id="up" aria-label="Steigen"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></button>
-  <button class="rb" id="down" aria-label="Sinken"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button></div></div>
+ <div id="gauge" aria-label="Leistung"><div id="fill"></div><div id="pct"></div></div>
  <div id="toast" role="status"></div>
 </div>
 <div id="menu">
@@ -67,8 +59,8 @@ p{margin:0}#msg{min-height:1.4em}
  <div id="bar"><i></i></div>
  <button class="sign" id="race" hidden>Ringstrecke fliegen</button>
  <button class="sign" id="free" hidden>Frei fliegen</button>
- <div class="row" id="opts" hidden><button id="mode">Steuerung: Neigen</button><button id="snd">Ton: an</button></div>
- <details id="src"><summary>Daten und Lizenzen</summary>Echtes Gelände der Jungfrauregion. Höhen: Terrain Tiles (Mapzen, AWS Open Data), enthält Daten von EU-DEM/Copernicus, SRTM und weiteren. Wald und Orte: © ESA WorldCover 2021, enthält veränderte Copernicus-Sentinel-Daten, CC BY 4.0. Farben: enthält veränderte Copernicus-Sentinel-Daten 2022. 3D: three.js (MIT). Häuser und Bäume stehen auf echten Flächen, sind aber erfunden.</details>
+ <div class="row" id="opts" hidden><button id="cam">Kamera: Verfolger</button><button id="snd">Ton: an</button></div>
+ <details id="src"><summary>Daten und Lizenzen</summary>Echtes Gelände der Jungfrauregion. Höhen: Terrain Tiles (Mapzen, AWS Open Data), enthält Daten von EU-DEM/Copernicus, SRTM und weiteren. Wald und Orte: © ESA WorldCover 2021, enthält veränderte Copernicus-Sentinel-Daten, CC BY 4.0. Farben: enthält veränderte Copernicus-Sentinel-Daten 2022. Bodentexturen: Poly Haven (CC0). Blätter und Rinde: ez-tree von Daniel Greenheck (MIT). 3D: three.js (MIT). Häuser und Bäume stehen auf echten Flächen, sind aber erfunden.</details>
 </div>
 <script type="module" src="spiel.js"></script>
 </body></html>
