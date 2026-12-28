@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>iPhone Drehachsen</title>
+<meta name="claude:search" content="Zeigt live, wie ein iPhone um die Achsen X, Y und Z gedreht wird. Ein 3D-Modell des Handys dreht sich mit, dazu Winkel, Drehrichtung und Tempo pro Achse. Mit Nullpunkt-Taste; ohne Sensor lässt sich das Modell ziehen. Auch: Gyroskop-Anzeige, Lagesensor, Neigungsmesser.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--ink:light-dark(#111214,#f1f2f4);--mut:light-dark(#55585f,#a4a8b0);--line:light-dark(#c3c6cb,#3a3d43);--body:light-dark(#2b2d31,#8d9198);--side:light-dark(#8b8f97,#5b5f67);--scr:light-dark(#fff,#24262a);--x:light-dark(#d4202f,#ff6570);--y:light-dark(#0b7d3e,#3fce7d);--z:light-dark(#1659d6,#6fa3ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Geist,system-ui,sans-serif;overflow-x:clip}
+main{min-height:100%;max-width:640px;margin:auto;padding:12px 18px 14px;display:flex;flex-direction:column;gap:8px}
+h1{font-size:clamp(23px,6.4vw,34px);line-height:1.05;font-weight:600;margin:0;text-wrap:balance}
+#msg{margin:0;color:var(--mut);font-size:15px}
+#stage{flex:1 1 210px;min-height:210px;width:100%;height:0;touch-action:none;cursor:grab;display:block}
+#stage:focus-visible,button:focus-visible{outline:3px solid var(--z);outline-offset:3px;border-radius:12px}
+.ax{display:grid;grid-template-columns:28px minmax(0,1fr) auto;column-gap:10px;padding:6px 0;border-top:1px solid var(--line);align-items:center}
+.ax b{font-size:26px;font-weight:600;color:var(--c)}
+.ax .d{font-size:15px}.ax .r{color:var(--mut);font-size:13px;font-variant-numeric:tabular-nums}
+.ax .v{font-size:30px;font-weight:500;font-variant-numeric:tabular-nums;text-align:right;line-height:1}
+.bar{grid-column:1/-1;height:8px;margin-top:6px;background:var(--line);position:relative;border-radius:4px;overflow:hidden}
+.bar i{position:absolute;inset-block:0;background:var(--c)}
+.bar::after{content:"";position:absolute;left:calc(50% - 1px);width:2px;inset-block:0;background:var(--ink)}
+.btn{display:flex;gap:10px}
+button{flex:1;min-height:50px;border:0;border-radius:12px;font:600 17px Geist,system-ui,sans-serif;background:var(--ink);color:var(--bg);cursor:pointer}
+button.s{background:none;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+[hidden]{display:none!important}
+</style></head><body><main>
+<h1 id="dir">Dreh dein iPhone</h1>
+<p id="msg" role="status">Tippe auf „Sensor starten“. Bis dahin kannst du das Modell mit dem Finger drehen.</p>
+<svg id="stage" tabindex="0" role="img" aria-label="3D-Modell des iPhones mit den Achsen X, Y und Z. Mit Finger oder Pfeiltasten drehbar."></svg>
+<section id="list" aria-label="Drehung pro Achse"></section>
+<div class="btn"><button id="go">Sensor starten</button><button id="zero" class="s">Auf null setzen</button></div>
+</main>
+<script>{
+const $=i=>document.getElementById(i),D=Math.PI/180;
+const AX=[
+ {k:'x',n:'X',p:'Oberkante kippt zu dir',m:'Oberkante kippt von dir weg'},
+ {k:'y',n:'Y',p:'Display dreht nach rechts',m:'Display dreht nach links'},
+ {k:'z',n:'Z',p:'Dreht gegen den Uhrzeigersinn',m:'Dreht im Uhrzeigersinn'}];
+$('list').innerHTML=AX.map(a=>`<div class="ax" style="--c:var(--${a.k})"><b>${a.n}</b><div><div class="d" id="d${a.k}">Ruhig</div><div class="r" id="r${a.k}">0 °/s</div></div><div class="v" id="v${a.k}">0°</div><div class="bar"><i id="b${a.k}"></i></div></div>`).join('');
+
+// Quaternionen [w,x,y,z]
+const mul=(a,b)=>[a[0]*b[0]-a[1]*b[1]-a[2]*b[2]-a[3]*b[3],a[0]*b[1]+a[1]*b[0]+a[2]*b[3]-a[3]*b[2],a[0]*b[2]-a[1]*b[3]+a[2]*b[0]+a[3]*b[1],a[0]*b[3]+a[1]*b[2]-a[2]*b[1]+a[3]*b[0]];
+const inv=q=>[q[0],-q[1],-q[2],-q[3]];
+const about=(i,a)=>{const q=[Math.cos(a/2),0,0,0];q[i+1]=Math.sin(a/2);return q};
+const norm=q=>{const l=Math.hypot(...q);return q.map(v=>v/l)};
+// Drehvektor in Grad: Anteil der Drehung um jede Achse, höchstens 180° insgesamt
+const vec=q=>{if(q[0]<0)q=q.map(v=>-v);const s=Math.hypot(q[1],q[2],q[3]);const k=s<1e-9?2:2*Math.atan2(s,q[0])/s;return [q[1]*k/D,q[2]*k/D,q[3]*k/D]};
+const rot=(q,v)=>mul(mul(q,[0,...v]),inv(q)).slice(1);
+
+let raw=[1,0,0,0],base=[1,0,0,0],rate=[0,0,0],last=0,live=false,fresh=true,pr=null;
+const feed=(q,t)=>{const dt=(t-last)/1000;
+ if(!fresh&&dt>0){if(dt<.5){const w=vec(mul(inv(raw),q)),f=1-Math.exp(-dt/.08);rate=rate.map((r,i)=>r+(w[i]/dt-r)*f)}else rate=[0,0,0]}
+ if(dt>0||fresh){raw=q;last=t;fresh=false}};
+
+// Anzeige
+const VIEW=mul(about(0,20*D),about(1,-30*D)),W=.75,H=1.55,T=.1;
+const outline=(w,h,r)=>{const p=[];[[1,1,0],[-1,1,90],[-1,-1,180],[1,-1,270]].forEach(([sx,sy,a])=>{for(let i=0;i<=6;i++){const t=(a+i*15)*D;p.push([sx*(w-r)+r*Math.cos(t),sy*(h-r)+r*Math.sin(t)])}});return p};
+const O=outline(W,H,.24),S=outline(W-.06,H-.06,.19),I=outline(.2,.055,.054).map(([x,y])=>[x,y+H-.21]);
+const area=p=>p.reduce((s,a,i)=>{const b=p[(i+1)%p.length];return s+a[0]*b[1]-b[0]*a[1]},0);
+const pts=p=>p.map(v=>v[0].toFixed(1)+','+v[1].toFixed(1)).join(' ');
+const draw=rel=>{const s=$('stage'),w=s.clientWidth,h=s.clientHeight;if(!w||!h)return;
+ const sc=Math.min((w-60)/4.6,(h-64)/4.7),q=mul(VIEW,rel);
+ const P=v=>{const r=rot(q,v),f=9/(9-r[2]);return[w/2+r[0]*sc*f,h/2-r[1]*sc*f]};
+ const poly=(p,c,o='')=>`<polygon points="${pts(p)}" fill="var(--${c})" ${o}/>`;
+ let back='',front='',ph='';
+ AX.forEach((a,i)=>{
+  const at=(u,r=0,t=0)=>{const v=[0,0,0];v[i]=u;v[(i+1)%3]=r*Math.cos(t);v[(i+2)%3]=r*Math.sin(t);return P(v)};
+  const e=[W,H,T][i],L=e+[.95,.75,1.5][i],A=at(e),B=at(L),nl=Math.hypot(B[0]-A[0],B[1]-A[1])||1,N=[B[0]+(B[0]-A[0])/nl*25,B[1]+(B[1]-A[1])/nl*25],on=Math.abs(rate[i])>8,c=`var(--${a.k})`;
+  const head=(p,b,z)=>{const l=Math.hypot(p[0]-b[0],p[1]-b[1])||1,x=(p[0]-b[0])/l,y=(p[1]-b[1])/l;return`<polygon points="${pts([[p[0]+x*z,p[1]+y*z],[p[0]-y*z*.6,p[1]+x*z*.6],[p[0]+y*z*.6,p[1]-x*z*.6]])}" fill="${c}"/>`};
+  let g=`<line x1="${A[0]}" y1="${A[1]}" x2="${B[0]}" y2="${B[1]}" stroke="${c}" stroke-width="5" stroke-linecap="round"/>`+(Math.hypot(B[0]-A[0],B[1]-A[1])>8?head(B,A,13):'');
+  // Drehpfeil um die Achse, zeigt die aktuelle Drehrichtung
+  if(on){const dir=Math.sign(rate[i]),arc=[];for(let k=0;k<=24;k++)arc.push(at(e+(L-e)*.5,.36,dir*k*12*D));g+=`<polyline points="${pts(arc)}" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round"/>`+head(arc[24],arc[23],13)}
+  g+=`<text x="${N[0]}" y="${N[1]}" fill="${c}" font-size="22" font-weight="600" text-anchor="middle" dominant-baseline="central">${a.n}</text>`;
+  const n=[0,0,0];n[i]=1;const rn=rot(q,n),rc=n.map((_,j)=>j===i?e:0),pc=rot(q,rc);
+  if(rn[0]*-pc[0]+rn[1]*-pc[1]+rn[2]*(9-pc[2])>0)front+=g;else back+=g});
+ const F=O.map(p=>P([...p,T])),K=O.map(p=>P([...p,-T]));
+ O.forEach((_,i)=>{const j=(i+1)%O.length,p=[K[i],K[j],F[j],F[i]];if(area(p)<0)ph+=poly(p,'side','stroke="var(--side)" stroke-width=".7"')});
+ if(area(F)<0){ph+=poly(F,'body')+poly(S.map(p=>P([...p,T])),'scr')+poly(I.map(p=>P([...p,T])),'body')}
+ else if(area(K)>0){ph+=poly(K,'body');[[.38,1.2],[.38,.8],[.06,1]].forEach(([x,y])=>{ph+=poly(outline(.15,.15,.149).map(p=>P([p[0]+x,p[1]+y,-T])),'side')})}
+ s.innerHTML=back+ph+front};
+
+const frame=()=>{const now=performance.now();
+ if(now-last>150)rate=rate.map(r=>Math.abs(r)<.5?0:r*.85);
+ const rel=mul(inv(base),raw),a=vec(rel);let top=-1;
+ AX.forEach((x,i)=>{const v=Math.round(a[i])||0,r=rate[i],on=Math.abs(r)>8,u=Math.min(50,Math.abs(a[i])/3.6);
+  if(on&&(top<0||Math.abs(r)>Math.abs(rate[top])))top=i;
+  $('v'+x.k).textContent=(v>0?'+':v<0?'−':'')+Math.abs(v)+'°';
+  $('r'+x.k).textContent=Math.round(Math.abs(r))+' °/s';
+  $('d'+x.k).textContent=on?(r>0?x.p:x.m):'Ruhig';
+  const b=$('b'+x.k).style;b.width=u+'%';b.left=(a[i]<0?50-u:50)+'%'});
+ const t=top<0?(live?'Hält still':'Dreh dein iPhone'):(rate[top]>0?AX[top].p:AX[top].m);
+ if($('dir').textContent!==t)$('dir').textContent=t;
+ draw(rel);requestAnimationFrame(frame)};
+requestAnimationFrame(frame);
+
+$('zero').onclick=()=>{base=raw;rate=[0,0,0]};
+
+// Sensor
+const say=t=>$('msg').textContent=t;
+addEventListener('deviceorientation',e=>{if(e.beta==null||e.gamma==null)return;
+ const q=norm(mul(mul(about(2,(e.alpha||0)*D),about(0,e.beta*D)),about(1,e.gamma*D)));
+ if(!live){live=true;fresh=true;rate=[0,0,0];base=q;$('go').hidden=true;$('stage').style.cursor='default';say('Die Werte zählen ab dem Nullpunkt. Halte das iPhone im Hochformat und schalte die Ausrichtungssperre ein.')}
+ feed(q,performance.now())});
+const none=()=>say('Hier kommen keine Sensordaten an. Öffne diese Seite auf dem iPhone in Safari, nicht in der Claude-App. Das Modell kannst du trotzdem mit dem Finger drehen.');
+let perms=null,pstate='';
+const look=async()=>{try{pstate=perms?String(await perms.state('motion')):''}catch{pstate=''}};
+if(window.claude?.use)claude.use('permissions').then(async p=>{perms=p;await look()}).catch(()=>{});
+$('go').onclick=async()=>{let asked=false;
+ try{
+  if(perms&&pstate==='unavailable'){none();return}
+  if(perms&&pstate!=='granted'){asked=true;say('Erlaube den Zugriff auf Bewegung. Lädt die Seite danach neu, tippe noch einmal auf „Sensor starten“.');await perms.request(['motion']);await look()}
+  const req=[self.DeviceOrientationEvent,self.DeviceMotionEvent].filter(E=>E?.requestPermission).map(E=>E.requestPermission());
+  const res=await Promise.all(req);
+  if(res.includes('denied')){say('Der Zugriff wurde abgelehnt. Schließe Safari ganz, öffne die Seite neu und tippe auf „Erlauben“.');return}
+  setTimeout(()=>{if(!live)none()},1500);
+ }catch(e){if(asked&&pstate!=='denied'&&pstate!=='unavailable')say('Tippe noch einmal auf „Sensor starten“.');else none()}};
+
+// Ohne Sensor: Modell ziehen
+const turn=(dx,dy)=>{if(live)return;const v=mul(about(1,dx*D),about(0,dy*D));feed(norm(mul(v,raw)),performance.now())};
+const st=$('stage');
+st.onpointerdown=e=>{if(live)return;pr=[e.clientX,e.clientY];st.setPointerCapture(e.pointerId)};
+st.onpointermove=e=>{if(!pr)return;turn((e.clientX-pr[0])*.6,(e.clientY-pr[1])*.6);pr=[e.clientX,e.clientY]};
+st.onpointerup=st.onpointercancel=()=>pr=null;
+st.onkeydown=e=>{const k={ArrowLeft:[-5,0],ArrowRight:[5,0],ArrowUp:[0,-5],ArrowDown:[0,5]}[e.key];if(k){e.preventDefault();turn(...k)}};
+}</script></body></html>
