@@ -5,7 +5,7 @@ const N=1792,SIZE=23526.742,CELL=SIZE/N,HALF=SIZE/2,ON=512,OSIZE=SIZE*4;
 const SUN=new V3(-.76859,.42262,.48027).normalize();
 
 // ---------- Laden ----------
-const FILES={height:'welt/height.png',light:'welt/light.jpg',mask:'welt/mask.jpg',sat:'welt/sat.jpg',outer:'welt/outer.png',outerc:'welt/outer.jpg',baum:'natur/baum.webp',baumn:'natur/baumn.jpg',blatt:'natur/blatt.webp',boden:'natur/boden.jpg',bodenn:'natur/bodenn.jpg',near:'natur/baum.json'},TOTAL=7114507;
+const FILES={height:'welt/height.png',light:'welt/light.jpg',mask:'welt/mask.jpg',sat:'welt/sat.jpg',normal:'welt/normal.jpg',outer:'welt/outer.png',outerc:'welt/outer.jpg',baum:'natur/baum.webp',baumn:'natur/baumn.jpg',blatt:'natur/blatt.webp',boden:'natur/boden.jpg',bodenn:'natur/bodenn.jpg',near:'natur/baum.json'},TOTAL=16251679;
 let got=0;
 const load=async p=>{
   const r=await fetch(p);if(!r.ok)throw Error(p+' '+r.status);
@@ -37,7 +37,7 @@ const noiseTex=()=>{const n=512,f=new Float32Array(n*n),o=new Uint8Array(n*n*4);
 const dtex=(d,n,f,t,mip)=>{const x=new T.DataTexture(d,n,n,f,t);if(mip){x.wrapS=x.wrapT=T.RepeatWrapping;x.minFilter=T.LinearMipmapLinearFilter;x.magFilter=T.LinearFilter;x.generateMipmaps=true;x.anisotropy=4}else x.minFilter=x.magFilter=T.NearestFilter;x.needsUpdate=true;return x};
 const itex=b=>{const x=new T.Texture(b);x.flipY=false;x.premultiplyAlpha=false;x.generateMipmaps=true;x.minFilter=T.LinearMipmapLinearFilter;x.anisotropy=8;x.needsUpdate=true;return x};
 
-const layers=b=>{const n=512,c=b.height/n,x=new T.DataArrayTexture(new Uint8Array(pixels(b).buffer),n,n,c);x.format=T.RGBAFormat;x.type=T.UnsignedByteType;x.wrapS=x.wrapT=T.RepeatWrapping;x.minFilter=T.LinearMipmapLinearFilter;x.magFilter=T.LinearFilter;x.generateMipmaps=true;x.anisotropy=8;x.needsUpdate=true;return x};
+const layers=b=>{const n=512,c=b.height/n,x=new T.DataArrayTexture(new Uint8Array(pixels(b).buffer),n,n,c);x.format=T.RGBAFormat;x.type=T.UnsignedByteType;x.wrapS=x.wrapT=T.RepeatWrapping;x.minFilter=T.LinearMipmapLinearFilter;x.magFilter=T.LinearFilter;x.generateMipmaps=true;x.anisotropy=8;x.needsUpdate=true;x.mean=Array.from({length:c},(_,l)=>{const a=[0,0,0],d=x.image.data,o=l*n*n*4;for(let i=0;i<n*n;i+=7)for(let k=0;k<3;k++)a[k]+=d[o+i*4+k];const m=Math.ceil(n*n/7)*255;return new V3(a[0]/m+.02,a[1]/m+.02,a[2]/m+.02)});return x};
 
 // ---------- Gemeinsames Licht ----------
 const U={uSun:{value:SUN},uT:{value:0},uNoise:{value:null},uLight:{value:null},uH:{value:null},uCam:{value:new V3()}};
@@ -75,7 +75,8 @@ const ll=(la,lo)=>[((lo-7.822265625)/.3076171875-.5)*SIZE,((LAT0-Math.log(Math.t
 // ---------- Gelände ----------
 const TFRAG=`
 in vec3 vP;uniform sampler2D uN,uSat,uMask;uniform highp sampler2DArray uGC,uGN;uniform float uOuter;
-vec3 gc(vec2 p,float l){return pow(texture(uGC,vec3(p,l)).rgb/(textureLod(uGC,vec3(p,l),9.).rgb+.02),vec3(1.7));}
+uniform vec3 uGM[5];
+vec3 gc(vec2 p,float l){vec3 q=texture(uGC,vec3(p,l)).rgb/uGM[int(l)];return q*sqrt(q);}
 vec2 gn(vec2 p,float l){return texture(uGN,vec3(p,l)).xy*2.-1.;}
 float nz(vec2 p){return texture(uNoise,p).b;}
 void main(){
@@ -86,37 +87,39 @@ void main(){
   vec3 s=texture(uSat,uv).rgb;vec3 m=uOuter>.5?vec3(0.):texture(uMask,uv).rgb;
   vec2 l=uOuter>.5?vec2(smoothstep(-.1,.25,dot(n,uSun)),1.):lit(vP.xz);
   float lum=dot(s,vec3(.3,.5,.2));
-  float snow=smoothstep(.62,.86,lum)*smoothstep(1700.,2300.,vP.y);
+  float snow=smoothstep(.70,.90,lum)*smoothstep(1900.,2500.,vP.y);
   float slope=1.-n.y;
   float rock=smoothstep(.24,.42,slope)*(1.-snow)*(1.-m.r*.75);
-  vec3 a=pow(s,vec3(1.75))*.62;
-  float g=dot(a,vec3(.33));a=mix(vec3(g),a,.80);
+  vec3 a=uOuter>.5?pow(s,vec3(1.75))*.62:pow(s,vec3(2.1))*.98;
+  float g=dot(a,vec3(.33));a=mix(vec3(g),a,.92);
   float near=exp(-d/900.),mid=exp(-d/5000.);
   vec4 n1=texture(uNoise,vP.xz/310.),n2=texture(uNoise,vP.xz/47.),n3=texture(uNoise,vP.xz/7.3);
   // Wiesen
   float open=(1.-m.r)*(1.-rock)*(1.-snow);
-  a*=mix(1.,.72+.32*n1.b+.24*n2.b,open*mid);
+  a*=mix(1.,.86+.18*n1.b+.12*n2.b,open*mid);
   float dn=exp(-d/420.),dm=exp(-d/2200.);
   if(open*dm>.02){float scree=smoothstep(.30,.10,g*2.2)*0.+smoothstep(1700.,2350.,vP.y);
     vec2 w=vP.xz;vec3 t1=mix(gc(w/11.,0.),gc(w/14.,3.),scree),t2=mix(gc(w.yx/83.,0.),gc(w.yx/95.,3.),scree);
-    a*=mix(vec3(1.),t1,open*dn*.95)*mix(vec3(1.),t2,open*dm*.75);
+    a*=mix(vec3(1.),t1,open*dn*.95)*mix(vec3(1.),t2,open*dm*.35);
     vec2 q=mix(gn(w/11.,0.),gn(w/14.,3.),scree)*dn+mix(gn(w.yx/83.,0.),gn(w.yx/95.,3.),scree).yx*.8*dm;n=normalize(n+vec3(q.x,0.,-q.y)*.75*open);}
   // Fels: fotografierte Wand, von zwei Seiten aufgelegt
   if(rock>.01){float tw=smoothstep(.35,.65,abs(n.x)/(abs(n.x)+abs(n.z)+1e-4));vec2 ta=vec2(vP.x+vP.z*.21,-vP.y+vP.x*.10),tb=vec2(vP.z-vP.x*.17,-vP.y-vP.z*.08);
-    vec2 A=ta/vec2(210.,170.),BB=tb/vec2(210.,170.);float md=exp(-d/9000.);
-    vec3 c0=mix(gc(A/3.7,2.),gc(BB/3.7,2.),tw),c1=mix(gc(A,1.),gc(BB,1.),tw),c2=mix(gc(A*6.3,2.),gc(BB*6.3,2.),tw),c3=mix(gc(A*29.,1.),gc(BB*29.,1.),tw);
-    vec2 q0=mix(gn(A/3.7,2.),gn(BB/3.7,2.),tw),q1=mix(gn(A,1.),gn(BB,1.),tw),q2=mix(gn(A*6.3,2.),gn(BB*6.3,2.),tw),q3=mix(gn(A*29.,1.),gn(BB*29.,1.),tw);
-    vec3 k=mix(vec3(1.),c0,.55*md)*mix(vec3(1.),c1,.85*mid)*mix(vec3(1.),c2,.75*dm)*mix(vec3(1.),c3,.8*dn);k=mix(vec3(dot(k,vec3(.333))),k,.35);
-    vec3 rc=mix(vec3(.19,.18,.17),a*1.05,.6);a=mix(a,rc*k,rock*(uOuter>.5?.4:1.));
-    vec2 w=q0*.9*md+q1*.95*mid+q2*.7*dm+q3*.6*dn;vec3 tn=normalize(vec3(-n.z,0.,n.x)+1e-4);tn*=mix(sign(tn.x+1e-5),sign(tn.z+1e-5),step(.5,tw));n=normalize(n+(tn*w.x+vec3(0.,w.y,0.))*rock);}
+    vec2 A=ta/vec2(210.,170.),BB=tb/vec2(210.,170.);vec3 k=vec3(1.);vec2 w=vec2(0.);
+    #define WAND(S,L,C,Q) k*=mix(vec3(1.),mix(gc(A*S,L),gc(BB*S,L),tw),C);w+=mix(gn(A*S,L),gn(BB*S,L),tw)*Q;
+    if(mid>.04){WAND(1.,1.,.40*mid,.5*mid)}
+    if(dm>.03){WAND(6.3,2.,.75*dm,.7*dm)}
+    if(dn>.03){WAND(29.,1.,.8*dn,.6*dn)}
+    k=mix(vec3(dot(k,vec3(.333))),k,.35);
+    vec3 rc=mix(vec3(.17,.16,.15),a*1.05,.85);a=mix(a,rc*k,rock*(uOuter>.5?.4:1.));
+    vec3 tn=normalize(vec3(-n.z,0.,n.x)+1e-4);tn*=mix(sign(tn.x+1e-5),sign(tn.z+1e-5),step(.5,tw));n=normalize(n+(tn*w.x+vec3(0.,w.y,0.))*rock);}
   // Wald aus der Ferne: Kronendach
   if(m.r>.02){float c1=texture(uNoise,vP.xz/215.).a,c2=texture(uNoise,vP.zx/330.+.3).a;float c=mix(c1,c2,.45);
     vec3 f=mix(vec3(.010,.021,.012),vec3(.050,.082,.032),smoothstep(.25,.9,c));f*=.75+.7*n1.b;f=mix(f,f*vec3(1.2,1.12,.8),n2.b*.5);
-    f=mix(f,a*.85*(.45+c),.35);f=mix(f,vec3(.030,.024,.014)*gc(vP.xz/6.,4.),exp(-d/520.));a=mix(a,f,m.r);
-    n=normalize(n+vec3(n2.x-.5,0.,n2.y-.5)*1.1*m.r*(1.-near)*mid);}
-  if(snow>.01){a=mix(a,vec3(.80,.83,.88)*(.86+.2*n1.b),snow);n=normalize(n+vec3(n1.x-.5,0.,n1.y-.5)*.35*snow+vec3(n2.x-.5,0.,n2.y-.5)*.22*snow*mid);}
+    f=mix(f,a*.95,.55+.35*smoothstep(500.,2400.,d));f=mix(f,vec3(.030,.024,.014)*gc(vP.xz/6.,4.),exp(-d/520.)*smoothstep(.42,.26,slope));a=mix(a,f,m.r);
+    n=normalize(n+vec3(n2.x-.5,0.,n2.y-.5)*.5*m.r*(1.-near)*mid);}
+  if(snow>.01){a=mix(a,vec3(.80,.83,.88)*(.86+.2*n1.b),snow*.6);n=normalize(n+vec3(n1.x-.5,0.,n1.y-.5)*.15*snow+vec3(n2.x-.5,0.,n2.y-.5)*.18*snow*mid);}
   else n=normalize(n+vec3(n2.x-.5,0.,n2.y-.5)*.35*open*mid+vec3(n3.x-.5,0.,n3.y-.5)*.1*near);
-  a=mix(a,vec3(.17,.165,.15)*(.6+.7*n2.b),m.g*.55*(1.-m.b));
+  a=mix(a,vec3(.17,.165,.15)*(.6+.7*n2.b),m.g*.12*(1.-m.b));
   float df=max(dot(n,uSun),0.)*l.x;
   vec3 c=a*(SUNC*df+ambient(n)*l.y+vec3(.16,.10,.05)*(1.-n.y)*l.y);
   if(m.b>.35){ // See mit Spiegelung der Berge
@@ -126,7 +129,7 @@ void main(){
     vec3 rc=sky(r);float t=60.;vec3 p=vP;
     for(int i=0;i<26;i++){p=vP+r*t;if(p.y>4300.||max(abs(p.x),abs(p.z))>SIZE*.5)break;
       ivec2 ip=ivec2((p.xz/SIZE+.5)*${N}.);float h=texelFetch(uH,ip,0).r;
-      if(h>p.y){vec2 pu=p.xz/SIZE+.5;vec3 mc=pow(texture(uSat,pu).rgb,vec3(1.75))*.5;vec3 pn=normalize(texture(uN,pu).xyz*vec3(2.,1.,2.)-vec3(1.,0.,1.));vec2 pl=lit(p.xz);
+      if(h>p.y){vec2 pu=p.xz/SIZE+.5;vec3 mc=pow(texture(uSat,pu).rgb,vec3(2.1))*.9;vec3 pn=normalize(texture(uN,pu).xyz*vec3(2.,1.,2.)-vec3(1.,0.,1.));vec2 pl=lit(p.xz);
         rc=haze(mc*(SUNC*max(dot(pn,uSun),0.)*pl.x+ambient(pn)*pl.y),p);break;}
       t*=1.19;}
     float fr=.03+.97*pow(1.-max(dot(-v,wn),0.),5.);
@@ -143,8 +146,8 @@ const buildTerrain=(B,on)=>{
     const edge=[];for(let i=0;i<n;i++)edge.push([id(i+1,0),id(i,0)],[id(i,n),id(i+1,n)],[id(0,i),id(0,i+1)],[id(n,i+1),id(n,i)]);
     for(const[a,b]of edge){const k=p.length/3;p.push(p[a*3],-1,p[a*3+2],p[b*3],-1,p[b*3+2]);ix.push(a,k,b,b,k,k+1)}
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setIndex(ix);return g});
-  const u={uN:{value:dtex(on.n,N,T.RGBAFormat,T.UnsignedByteType,1)},uSat:{value:itex(B.sat)},uMask:{value:itex(B.mask)},uOuter:{value:0},uGC:{value:layers(B.boden)},uGN:{value:layers(B.bodenn)}};
-  u.uN.value.wrapS=u.uN.value.wrapT=T.ClampToEdgeWrapping;
+  const u={uN:{value:itex(B.normal)},uSat:{value:itex(B.sat)},uMask:{value:itex(B.mask)},uOuter:{value:0},uGC:{value:layers(B.boden)},uGM:{value:null},uGN:{value:layers(B.bodenn)}};
+  u.uGM.value=u.uGC.value.mean;
   const vs=`uniform vec2 uOff;out vec3 vP;void main(){ivec2 i=min(ivec2(position.xz+uOff),ivec2(${N-1}));float h=texelFetch(uH,i,0).r+position.y*45.;
     vP=vec3((float(i.x)+.5)*${CELL.toFixed(6)}-SIZE*.5,h,(float(i.y)+.5)*${CELL.toFixed(6)}-SIZE*.5);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}`;
   for(let j=0;j<Q;j++)for(let i=0;i<Q;i++){let lo=9e9,hi=0;for(let y=0;y<=C;y+=2)for(let x=0;x<=C;x+=2){const h=H[Math.min(j*C+y,N-1)*N+Math.min(i*C+x,N-1)];lo=Math.min(lo,h);hi=Math.max(hi,h)}
@@ -157,7 +160,7 @@ const buildTerrain=(B,on)=>{
   for(let j=0;j<n;j++)for(let i=0;i<n;i++){const a=j*(n+1)+i;ix.push(a,a+n+1,a+1,a+1,a+n+1,a+n+2)}
   og.setAttribute('position',new T.Float32BufferAttribute(p,3));og.setIndex(ix);
   const on2=dtex(on.o,ON,T.RGBAFormat,T.UnsignedByteType,1);on2.wrapS=on2.wrapT=T.ClampToEdgeWrapping;
-  const om=new T.Mesh(og,mat('out vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}',TFRAG,{u:{uN:{value:on2},uSat:{value:itex(B.outerc)},uMask:u.uMask,uGC:u.uGC,uGN:u.uGN,uOuter:{value:1}}}));om.frustumCulled=false;om.renderOrder=2;scene.add(om)};
+  const om=new T.Mesh(og,mat('out vec3 vP;void main(){vP=position;gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);}',TFRAG,{u:{uN:{value:on2},uSat:{value:itex(B.outerc)},uMask:u.uMask,uGC:u.uGC,uGM:u.uGM,uGN:u.uGN,uOuter:{value:1}}}));om.frustumCulled=false;om.renderOrder=2;scene.add(om)};
 
 // ---------- Himmel und Wolken ----------
 const buildSky=()=>{
@@ -185,8 +188,8 @@ const buildSky=()=>{
 const pack=(p,s,ix)=>({p:new T.Float32BufferAttribute(p,3),s:new T.Float32BufferAttribute(s,4),ix:new T.Uint16BufferAttribute(ix,1)});
 const TC=200,TR=2700,NEAR=95,cells=new Map();let HOUSE,CARD,SHAD,imat,smat,hmat,hsmat;const nearT=[];
 const TREELIT=`
-vec3 leafLight(vec3 a,vec3 n,vec3 p,float hy,float ao){vec2 l=lit(p.xz);vec3 v=normalize(p-uCam);float w=clamp((dot(n,uSun)+.25)/1.25,0.,1.);
-  float back=pow(max(dot(v,uSun),0.),4.)*ao;return a*(SUNC*(w*w*1.25+back*.8)*l.x*(.35+.65*hy)+ambient(n)*l.y*(.30+.70*hy));}
+vec3 leafLight(vec3 a,vec3 n,vec3 p,float hy,float ao){vec2 l=lit(p.xz);vec3 v=normalize(p-uCam);float w=clamp((dot(n,uSun)+.45)/1.45,0.,1.);
+  float back=pow(max(dot(v,uSun),0.),4.)*ao;return a*(SUNC*(w*w*1.05+back*.7)*l.x*(.35+.65*hy)+ambient(n)*l.y*(.30+.70*hy));}
 vec3 tint(float h){float t=fract(h*7.31);return mix(vec3(.62,.62,.62),vec3(1.0,.88,.76),t);}`;
 const buildTrees=B=>{
   const wrap=b=>{const x=itex(b);x.anisotropy=8;return x},at={value:wrap(B.baum)},an={value:wrap(B.baumn)},lf={value:wrap(B.blatt)};
@@ -201,7 +204,7 @@ const buildTrees=B=>{
     vM=mat3(r*m,vec3(0.,1.,0.),H);vH=q.y;vY=position.y;gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.);if(f<.01)gl_Position=vec4(2.,2.,2.,1.);}`,
   TREELIT+`in vec3 vP;in vec2 vU;in mat3 vM;in float vH,vY;uniform sampler2D uA,uB;void main(){vec4 c=texture(uA,vU);float d=distance(vP,uCam);
     float a=(c.a-.42)/max(fwidth(c.a),1e-3)+.5;a=mix(a,c.a*1.7,smoothstep(500.,1500.,d));if(a<.12)discard;
-    vec3 n=normalize(vM*(texture(uB,vU).xyz*2.-1.));vec3 al=pow(c.rgb,vec3(2.2))*tint(vH)*.95;
+    vec3 n=normalize(vM*(texture(uB,vU).xyz*2.-1.));vec3 al=pow(c.rgb,vec3(2.2))*tint(vH);al=mix(vec3(dot(al,vec3(.3,.6,.1))),al,.74)*1.12;
     O=vec4(tone(haze(leafLight(al,n,vP,vY,c.g*2.),vP)),clamp(a,0.,1.));}`,{u:{uA:at,uB:an},p:{alphaToCoverage:true,side:T.DoubleSide}});
   // Schatten der Bäume auf dem Boden
   const sh=`uniform float uHouse;in vec4 o,q;out vec2 vU;out vec3 vP;out float vF;
@@ -216,7 +219,7 @@ const buildTrees=B=>{
     float w=position.y/1000.;p.xz+=vec2(sin(uT*1.3+o.x*.07),cos(uT*1.1+o.z*.06))*w*w*o.w*.010+sin(uT*4.+position.zx*.02)*ta*.0006;vP=o.xyz+p;vN=nn/100.;vN.xz=r*vN.xz;vU=tu/2000.;vA=ta/100.;vY=w;vH=q.y;
     float d=distance(uCam,o.xyz+vec3(0.,o.w*.5,0.));gl_Position=d<${NEAR}.?projectionMatrix*viewMatrix*vec4(vP,1.):vec4(2.,2.,2.,1.);}`,
   TREELIT+`in vec3 vP,vN;in vec2 vU;in float vA,vY,vH;uniform sampler2D uA;void main(){vec4 c=texture(uA,vU);bool bark=vU.x>.5&&vU.y>.5;float a=bark?1.:(c.a-.4)/max(fwidth(c.a),1e-3)+.5;if(a<.12)discard;
-    vec3 al=pow(c.rgb,vec3(2.2))*(bark?vec3(.8):tint(vH)*(vH<2.?vec3(.85,1.,.88):vec3(.92,1.,.72))*1.05)*pow(vA,1.6);O=vec4(tone(haze(leafLight(al,normalize(vN),vP,vY,vA),vP)),clamp(a,0.,1.));}`,{u:{uA:lf},p:{alphaToCoverage:true,side:T.DoubleSide}});
+    vec3 al=pow(c.rgb,vec3(2.2))*(bark?vec3(.8):tint(vH)*(vH<2.?vec3(.46,.52,.50):vec3(.62,.66,.52)))*pow(vA,1.6);O=vec4(tone(haze(leafLight(al,normalize(vN),vP,vY,vA),vP)),clamp(a,0.,1.));}`,{u:{uA:lf},p:{alphaToCoverage:true,side:T.DoubleSide}});
   B.near.forEach((g,k)=>{const b=new T.InstancedBufferGeometry(),M=260;b.setAttribute('position',new T.Int16BufferAttribute(g.p,3));b.setAttribute('nn',new T.Int8BufferAttribute(g.n,3));b.setAttribute('tu',new T.Int16BufferAttribute(g.u,2));b.setAttribute('ta',new T.Int16BufferAttribute(g.a,1));b.setIndex(g.i);
     const o=new T.InstancedBufferAttribute(new Float32Array(M*4),4),q=new T.InstancedBufferAttribute(new Float32Array(M*2),2);o.setUsage(T.DynamicDrawUsage);q.setUsage(T.DynamicDrawUsage);b.setAttribute('o',o);b.setAttribute('q',q);b.instanceCount=0;const m=new T.Mesh(b,nm);m.frustumCulled=false;scene.add(m);nearT.push({b,o,q,M})})};
 const NP=new V3(1e9,0,0),ND=new V3();let nf=0;
@@ -228,7 +231,7 @@ const makeCell=(cx,cz)=>{const E=[],n=23,st=TC/n;let lo=9e9,hi=0;
   for(let j=0;j<n;j++)for(let i=0;i<n;i++){const a=cx*n+i,b=cz*n+j,r1=hash(a,b),r2=hash(a+7919,b),r3=hash(a,b+6101),r4=hash(a+331,b+177),x=(a+.1+r1*.8)*st,z=(b+.1+r2*.8)*st;
     if(Math.abs(x)>HALF-30||Math.abs(z)>HALF-30)continue;
     const f=mAt(FOR,x,z);if(r3>(f>.5?.93:f>.25?.35:mAt(BUI,x,z)>.4?.09:.012))continue;if(mAt(WAT,x,z)>.1||(f<.5&&mAt(BUI,x,z)>.4&&r4<.5))continue;
-    const h=hAt(x,z);if(h>2250)continue;const gx=hAt(x+9,z)-h,gz=hAt(x,z+9)-h;if(gx*gx+gz*gz>170)continue;
+    const h=hAt(x,z);if(h>2250)continue;const gx=hAt(x+9,z)-h,gz=hAt(x,z+9)-h;if(gx*gx+gz*gz>270)continue;
     const s=(17+15*r4)*(1-.60*smooth(1550,2200,h)),bl=hash(a>>2,b>>2)*.5+r2*.5<.5*(1-smooth(700,1350,h)),t=bl?(r3*91%1<.5?2:3):(r3*91%1<.6?0:1);
     E.push([hash(a+15,b+88),x,h-.5-Math.hypot(gx,gz)*.10,z,bl?s*.82:s,r1,t+Math.min(.98,r4*.6+r3*.4)]);lo=Math.min(lo,h);hi=Math.max(hi,h)}
   const c={m:[],tree:1,n:E.length,b:new T.Box3(new V3(cx*TC-20,lo-5,cz*TC-20),new V3((cx+1)*TC+20,hi+36,(cz+1)*TC+20)),x:(cx+.5)*TC,z:(cz+.5)*TC};
@@ -427,7 +430,7 @@ const tick=now=>{requestAnimationFrame(tick);if(!ready)return;const raw=(now-las
   $('msg').textContent='Gelände wird aufgebaut …';await wait(30);
   H=heights(B.height,N);OH=heights(B.outer,ON);const m=pixels(B.mask,N,N);FOR=new Uint8Array(N*N);BUI=new Uint8Array(N*N);WAT=new Uint8Array(N*N);for(let i=0;i<N*N;i++){FOR[i]=m[i*4];BUI[i]=m[i*4+1];WAT[i]=m[i*4+2]}
   U.uH.value=dtex(H,N,T.RedFormat,T.FloatType);U.uLight.value=itex(B.light);U.uNoise.value=noiseTex();await wait(0);
-  buildTerrain(B,{n:normals(H,N,CELL),o:normals(OH,ON,OSIZE/ON)});buildSky();buildTrees(B);buildHouses();const falls=buildFalls();buildDrone();buildRings();for(const l of labels)l.y=hAt(l.x,l.z)+12;
+  buildTerrain(B,{o:normals(OH,ON,OSIZE/ON)});buildSky();buildTrees(B);buildHouses();const falls=buildFalls();buildDrone();buildRings();for(const l of labels)l.y=hAt(l.x,l.z)+12;
   setPR(Math.min(devicePixelRatio||1,1.75));last=performance.now();ready=true;requestAnimationFrame(tick);
   self.spiel={S,calibrate,setPower,cam,R,rings,falls,hAt,ll,reset,go,camera,place,setPR,cells,hcells};
   $('bar').hidden=true;for(const i of['race','free','opts'])$(i).hidden=false;labelOpts();const b=+store.get('best2');$('msg').textContent=HELP()+(b?' Bestzeit: '+time(b)+'.':'');
